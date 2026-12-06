@@ -21,11 +21,27 @@ export function hostColor(scope: HostScope | null): string {
   return HOST_PALETTE[Math.abs(hash) % HOST_PALETTE.length] ?? "#8b8b8b";
 }
 
-/** Entries tagged by the host they were listed from. */
-export type ScopedAgentEntry = AgentEntry & { hostScope?: HostScope };
+/**
+ * Entries tagged by the host they were listed from, and with the labels of their workspace when
+ * the host's workspace list had it.
+ */
+export type ScopedAgentEntry = AgentEntry & {
+  hostScope?: HostScope;
+  workspaceLabels?: readonly string[];
+};
 
-export function withHostScope(entry: AgentEntry, host: HostScope): ScopedAgentEntry {
-  return { ...entry, hostScope: host };
+export function withHostScope(
+  entry: AgentEntry,
+  host: HostScope,
+  workspaceLabels?: readonly string[],
+): ScopedAgentEntry {
+  return workspaceLabels
+    ? { ...entry, hostScope: host, workspaceLabels }
+    : { ...entry, hostScope: host };
+}
+
+export function workspaceLabelsOf(entry: AgentEntry): readonly string[] {
+  return (entry as ScopedAgentEntry).workspaceLabels ?? [];
 }
 
 export function hostOf(entry: AgentEntry): HostScope | null {

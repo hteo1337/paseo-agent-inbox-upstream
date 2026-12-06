@@ -2,16 +2,28 @@ import { type PluginSurfaceProps, useSettings } from "@getpaseo/plugin/client";
 import {
   SettingsAction,
   SettingsCard,
+  SettingsInput,
+  type SettingsInputHandle,
   SettingsSection,
   SettingsSwitch,
 } from "@getpaseo/plugin/client/ui";
+import { useRef } from "react";
 import { Text } from "react-native";
-import { type InboxSettings, inboxSettings } from "../shared/inbox-settings";
+import {
+  type InboxSettings,
+  inboxSettings,
+  labelChoices,
+  labelKey,
+  toggleLabel,
+} from "../shared/inbox-settings";
 import { triageSettings } from "../shared/triage-settings";
+import { useAllHostsMonitor } from "./monitor-data";
 
 export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
   const prefs = useSettings(inboxSettings);
   const triage = useSettings(triageSettings);
+  const { labelsInUse } = useAllHostsMonitor();
+  const newLabel = useRef<SettingsInputHandle>(null);
   const muted = { color: theme.colors.foregroundMuted };
   const danger = { color: theme.colors.statusDanger };
 
@@ -34,6 +46,15 @@ export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
   const save = (patch: Partial<InboxSettings>) =>
     void prefs.save({ ...prefs.values, ...patch }, prefs.revision);
   const recordCount = triage.status === "ready" ? Object.keys(triage.values.records).length : 0;
+  const hidden = prefs.values.hiddenLabels;
+  const hiddenKeys = new Set(hidden.map(labelKey));
+  const addLabel = () => {
+    const names = (newLabel.current?.getText() ?? "").split(",");
+    let next = hidden;
+    for (const name of names) if (labelKey(name)) next = toggleLabel(next, name, true);
+    newLabel.current?.replaceText("");
+    if (next !== hidden) save({ hiddenLabels: next });
+  };
 
   return (
     <>
@@ -55,6 +76,34 @@ export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
           />
         </SettingsCard>
         {prefs.saveError ? <Text style={danger}>{prefs.saveError}</Text> : null}
+      </SettingsSection>
+      <SettingsSection title="Hidden workspace labels">
+        <SettingsCard>
+          {labelChoices(labelsInUse, hidden).map((name) => (
+            <SettingsSwitch
+              key={labelKey(name)}
+              label={`Hide “${name}”`}
+              hint="Its workspaces' agents and their subagents leave the list, counts and badge"
+              value={hiddenKeys.has(labelKey(name))}
+              disabled={prefs.saving}
+              onValueChange={(hide) => save({ hiddenLabels: toggleLabel(hidden, name, hide) })}
+            />
+          ))}
+          <SettingsInput
+            ref={newLabel}
+            label="Hide another label"
+            hint="Label names, comma-separated; case-insensitive"
+            placeholder="bot"
+            disabled={prefs.saving}
+            onChangeText={() => {}}
+          />
+          <SettingsAction
+            label="Add to hidden labels"
+            actionLabel="Hide"
+            disabled={prefs.saving}
+            onPress={addLabel}
+          />
+        </SettingsCard>
       </SettingsSection>
       <SettingsSection title="Settle and snooze">
         <SettingsCard>

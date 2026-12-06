@@ -1,3 +1,4 @@
+import { labelKey } from "../shared/inbox-settings";
 import type { TriageRecords } from "../shared/triage-settings";
 import {
   type AgentEntry,
@@ -7,6 +8,7 @@ import {
   hostOf,
   matches,
   parentAddress,
+  workspaceLabelsOf,
 } from "./monitor";
 import {
   type BaseState,
@@ -57,29 +59,55 @@ export function isSubagent(entry: AgentEntry): boolean {
  * the popover all read the same set. Subagents are identified from their own parent metadata,
  * never from whether the parent happens to be listed, so a child of an unlisted, offline or
  * remote parent stays hidden. Agents with no parent metadata are treated as top level.
+ *
+ * An agent whose workspace carries one of `hiddenLabels` is left out entirely, with every
+ * descendant listed (wherever it runs), and is not counted as a subagent of anything.
  */
 export function deriveInbox(
   entries: readonly AgentEntry[],
   records: TriageRecords,
-  options: { showSubagents: boolean; now: number; baselineAt: number },
+  options: {
+    showSubagents: boolean;
+    now: number;
+    baselineAt: number;
+    hiddenLabels?: readonly string[];
+  },
 ): InboxItem[] {
-  const subagentCounts = new Map<string, number>();
+  const hiddenLabels = new Set((options.hiddenLabels ?? []).map(labelKey).filter(Boolean));
+  const keyOf = (entry: AgentEntry) => agentKey(hostOf(entry)?.serverId ?? "", entry.agent.id);
   const parents = new Map<AgentEntry, string>();
+  const byKey = new Map<string, AgentEntry>();
   for (const entry of entries) {
+    byKey.set(keyOf(entry), entry);
     const parent = parentAddress(entry.agent, hostOf(entry)?.serverId ?? "");
-    if (!parent) continue;
-    const parentKey = agentKey(parent.serverId, parent.agentId);
-    parents.set(entry, parentKey);
+    if (parent) parents.set(entry, agentKey(parent.serverId, parent.agentId));
+  }
+  const hidden = new Map<AgentEntry, boolean>();
+  const isHidden = (entry: AgentEntry): boolean => {
+    const known = hidden.get(entry);
+    if (known !== undefined) return known;
+    hidden.set(entry, false); // A parent cycle ends here.
+    const parent = byKey.get(parents.get(entry) ?? "");
+    const result =
+      workspaceLabelsOf(entry).some((name) => hiddenLabels.has(labelKey(name))) ||
+      (parent !== undefined && isHidden(parent));
+    hidden.set(entry, result);
+    return result;
+  };
+  const subagentCounts = new Map<string, number>();
+  for (const [entry, parentKey] of parents) {
+    if (hiddenLabels.size > 0 && isHidden(entry)) continue;
     subagentCounts.set(parentKey, (subagentCounts.get(parentKey) ?? 0) + 1);
   }
   const items: InboxItem[] = [];
   const seen = new Set<string>();
   for (const entry of entries) {
     if (entry.agent.archivedAt) continue;
+    if (hiddenLabels.size > 0 && isHidden(entry)) continue;
     const parentKey = parents.get(entry) ?? null;
     if (parentKey !== null && !options.showSubagents) continue;
     const host = hostOf(entry);
-    const key = agentKey(host?.serverId ?? "", entry.agent.id);
+    const key = keyOf(entry);
     // A reconnect can briefly list a host twice; one row per agent identity.
     if (seen.has(key)) continue;
     seen.add(key);

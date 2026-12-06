@@ -42,7 +42,7 @@ export default function contribute(client: PluginClientContext) {
     id: "configure-inbox",
     title: "Configure agent inbox",
     icon: "Settings",
-    keywords: ["settings", "preferences", "inbox", "subagents"],
+    keywords: ["settings", "preferences", "inbox", "subagents", "labels", "hide"],
     context: "global",
     onSelect({ openSettings }) {
       openSettings("inbox");

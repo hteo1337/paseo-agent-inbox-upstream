@@ -41,7 +41,10 @@ export type Inbox = {
   prefs: SettingsState<typeof inboxSettings.schema>;
   settings: InboxSettings | null;
   triage: TriageStore;
-  /** Every listed agent the inbox shows (top level unless subagents are on); null while loading. */
+  /**
+   * Every listed agent the inbox shows (top level unless subagents are on, minus hidden labels);
+   * null while loading.
+   */
   items: InboxItem[] | null;
   summary: { count: number; lowerBound: boolean } | null;
   now: number;
@@ -62,6 +65,7 @@ export function useInbox(clockIntervalMs: number): Inbox {
   const settings =
     prefs.status === "ready" ? prefs.values : prefs.status === "loading" ? null : DEFAULT_SETTINGS;
   const showSubagents = settings?.showSubagents ?? null;
+  const hiddenLabels = settings?.hiddenLabels;
   const items = useMemo(
     () =>
       loading || showSubagents === null || !triage.records || triage.baselineAt === null
@@ -70,8 +74,9 @@ export function useInbox(clockIntervalMs: number): Inbox {
             showSubagents,
             now,
             baselineAt: triage.baselineAt,
+            hiddenLabels,
           }),
-    [loading, monitor.entries, now, showSubagents, triage.baselineAt, triage.records],
+    [loading, monitor.entries, now, showSubagents, hiddenLabels, triage.baselineAt, triage.records],
   );
   const summary = useMemo(
     () =>

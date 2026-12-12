@@ -66,19 +66,18 @@ export function useInbox(clockIntervalMs: number): Inbox {
   // Unreadable preferences fall back to defaults instead of blanking the inbox.
   const settings =
     prefs.status === "ready" ? prefs.values : prefs.status === "loading" ? null : DEFAULT_SETTINGS;
-  const showSubagents = settings?.showSubagents ?? null;
-  const hiddenLabels = settings?.hiddenLabels;
   const items = useMemo(
     () =>
-      loading || showSubagents === null || !triage.records || triage.baselineAt === null
+      loading || !settings || !triage.records || triage.baselineAt === null
         ? null
         : deriveInbox(monitor.entries, triage.records, {
-            showSubagents,
+            showSubagents: settings.showSubagents,
+            muteAutomatedCompletions: settings.muteAutomatedCompletions,
             now,
             baselineAt: triage.baselineAt,
-            hiddenLabels,
+            hiddenLabels: settings.hiddenLabels,
           }),
-    [loading, monitor.entries, now, showSubagents, hiddenLabels, triage.baselineAt, triage.records],
+    [loading, monitor.entries, now, settings, triage.baselineAt, triage.records],
   );
   const summary = useMemo(
     () =>

@@ -104,10 +104,11 @@ paseo daemon stop --home $W/home
 ## Differences from Agent Monitor
 
 - Subagents are excluded from the list, counts and badge unless **Show subagents** is on. When on, children nest under their parents.
+- **Mute completions for chats without human messages** (off by default) keeps ordinary completions out of Needs attention until a human sends a message. Agent-to-agent messages and heartbeats don't count. Permission requests and errors are unaffected.
 - Settle and Snooze are added, with their own `triage` settings document.
 - Attention follows Paseo's native order: an unread finished `closed` agent is attention, where Agent Monitor files it under Closed.
 - Removed: Graph view, Overview / mission control, project / workspace / host / provider grouping, diff stats, pin markers, density, keyboard shortcuts, next/previous cycling, and archive actions (single and bulk). The inbox performs no lifecycle action at all.
 - Only active workspace ids and their label names are loaded (to drop agents of archived workspaces and of hidden labels); the project registry and other workspace details are not. Rows read placement from each agent entry.
 - Row identity is `serverId/agentId` (Agent Monitor keyed rows by agent id alone).
 - Workspaces can be hidden by label (**Hidden workspace labels**).
-- Plugin id `agent-inbox`; preferences document `inbox` (`showSubagents`, `showPlacement`, `hiddenLabels`).
+- Plugin id `agent-inbox`; preferences document `inbox` (`showSubagents`, `muteAutomatedCompletions`, `showPlacement`, `hiddenLabels`).

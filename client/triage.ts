@@ -15,17 +15,18 @@ export type AttentionSource = {
 
 export type BaseState = "attention" | "running" | "idle";
 
-/**
- * Paseo's own classification, in the order of the native `deriveAgentStateBucket`: a pending
- * permission or an error wins, then running, then the native attention flag. `closed` means the
- * runtime is unloaded but the agent is resumable, so it is idle, not archived, and still needs
- * attention when it finished unread.
- */
+function hasPermissionOrError(agent: AttentionSource): boolean {
+  return (
+    agent.pendingPermissions.length > 0 ||
+    agent.attentionReason === "permission" ||
+    agent.status === "error" ||
+    agent.attentionReason === "error"
+  );
+}
+
+/** Match Paseo's deriveAgentStateBucket order. Closed agents can still have unread results. */
 export function baseStateOf(agent: AttentionSource): BaseState {
-  if (agent.pendingPermissions.length > 0 || agent.attentionReason === "permission") {
-    return "attention";
-  }
-  if (agent.status === "error" || agent.attentionReason === "error") return "attention";
+  if (hasPermissionOrError(agent)) return "attention";
   if (agent.status === "running" || agent.status === "initializing") return "running";
   if (agent.requiresAttention) return "attention";
   return "idle";
@@ -101,7 +102,14 @@ export function hasUnsettledTurn(agent: AttentionSource, baselineAt: number): bo
  * own attention (a pending permission, an error, an unread finished turn) or a turn the user has
  * not settled. Running agents are working, not waiting.
  */
-export function wantsAttention(agent: AttentionSource, baselineAt: number): boolean {
+export function wantsAttention(
+  agent: AttentionSource,
+  baselineAt: number,
+  muteAutomatedCompletions = false,
+): boolean {
+  if (muteAutomatedCompletions && agent.lastUserMessageAt === null) {
+    return hasPermissionOrError(agent);
+  }
   return baseStateOf(agent) === "attention" || hasUnsettledTurn(agent, baselineAt);
 }
 

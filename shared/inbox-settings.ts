@@ -3,6 +3,7 @@ import { z } from "zod";
 
 export type InboxSettings = {
   showSubagents: boolean;
+  muteAutomatedCompletions: boolean;
   showPlacement: boolean;
   /** Workspace label names whose agents the inbox leaves out entirely. */
   hiddenLabels: string[];
@@ -10,6 +11,7 @@ export type InboxSettings = {
 
 export const DEFAULT_SETTINGS: InboxSettings = {
   showSubagents: false,
+  muteAutomatedCompletions: false,
   showPlacement: true,
   hiddenLabels: [],
 };
@@ -17,6 +19,7 @@ export const DEFAULT_SETTINGS: InboxSettings = {
 // Unknown keys from older versions (agentSort, defaultView) are stripped on read.
 export const inboxSettingsSchema = z.object({
   showSubagents: z.boolean().default(DEFAULT_SETTINGS.showSubagents),
+  muteAutomatedCompletions: z.boolean().default(DEFAULT_SETTINGS.muteAutomatedCompletions),
   showPlacement: z.boolean().default(DEFAULT_SETTINGS.showPlacement),
   hiddenLabels: z.array(z.string()).default([]),
 });

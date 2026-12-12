@@ -371,6 +371,22 @@ describe("settling is manual, not reading", () => {
   // Finished at 09:00 after a 08:55 prompt, then opened in Paseo: the unread flag is gone.
   const read = entry({ id: "R", title: "Read", lastUserMessageAt: "2026-11-03T08:55:00Z" });
 
+  test("muting automated completions covers both unread and creation-only reminders", () => {
+    const bot = { id: "B", lastUserMessageAt: null, createdAt: "2026-11-03T07:00:00Z" };
+    const muted = { ...opts, muteAutomatedCompletions: true };
+    const unread = entry({ ...bot, requiresAttention: true, attentionReason: "finished" });
+    for (const chat of [entry(bot), unread]) {
+      expect(layout(deriveInbox([chat], {}, opts)).attention).toEqual(["B"]);
+      expect(layout(deriveInbox([chat], {}, muted)).settled).toEqual(["B"]);
+    }
+    const human = entry({ ...bot, lastUserMessageAt: "2026-11-03T08:55:00Z" });
+    const permission = entry({ ...bot, attentionReason: "permission" });
+    const error = entry({ ...bot, status: "error" });
+    for (const chat of [human, permission, error]) {
+      expect(layout(deriveInbox([chat], {}, muted)).attention).toEqual(["B"]);
+    }
+  });
+
   test("a finished turn stays in Needs attention after the chat is read", () => {
     expect(layout(deriveInbox([read], {}, opts)).attention).toEqual(["R"]);
   });

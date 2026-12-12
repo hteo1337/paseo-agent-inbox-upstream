@@ -68,6 +68,7 @@ export function deriveInbox(
   records: TriageRecords,
   options: {
     showSubagents: boolean;
+    muteAutomatedCompletions?: boolean;
     now: number;
     baselineAt: number;
     hiddenLabels?: readonly string[];
@@ -120,7 +121,9 @@ export function deriveInbox(
       base,
       triage,
       needsAttention:
-        base !== "running" && wantsAttention(entry.agent, options.baselineAt) && triage === null,
+        base !== "running" &&
+        triage === null &&
+        wantsAttention(entry.agent, options.baselineAt, options.muteAutomatedCompletions),
       parentKey,
       subagents: subagentCounts.get(key) ?? 0,
     });

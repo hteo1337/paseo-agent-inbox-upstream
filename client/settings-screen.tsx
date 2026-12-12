@@ -68,6 +68,13 @@ export function InboxSettingsScreen({ theme }: PluginSurfaceProps) {
             onValueChange={(showSubagents) => save({ showSubagents })}
           />
           <SettingsSwitch
+            label="Mute completions for chats without human messages"
+            hint="Agent-to-agent messages and heartbeats don't count as human messages. Permission requests and errors are unaffected."
+            value={prefs.values.muteAutomatedCompletions}
+            disabled={prefs.saving}
+            onValueChange={(muteAutomatedCompletions) => save({ muteAutomatedCompletions })}
+          />
+          <SettingsSwitch
             label="Show project / workspace"
             hint="Placement and branch under each title"
             value={prefs.values.showPlacement}

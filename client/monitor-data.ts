@@ -1,6 +1,7 @@
 import { getPaseoClient, useHosts } from "@getpaseo/plugin/client";
 import { focusManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
+import { labelKey } from "../shared/inbox-settings";
 import {
   createDebouncedInvalidator,
   observeDirectoryInvalidation,
@@ -22,6 +23,8 @@ export type MonitorData = {
    * full. Archived workspaces are absent from the workspace list.
    */
   activeWorkspaceIds?: ReadonlySet<string> | null;
+  /** Label names per listed workspace id; partial when the workspace list was truncated. */
+  workspaceLabels?: ReadonlyMap<string, readonly string[]>;
 };
 
 export async function loadAgents(
@@ -42,20 +45,27 @@ export async function loadAgents(
   return { entries, truncated: true };
 }
 
-/** Every active workspace id, or null when the list failed or hit the page cap. */
-export async function loadActiveWorkspaceIds(paseo: PaseoApi): Promise<Set<string> | null> {
-  const ids = new Set<string>();
+/**
+ * The active workspaces' labels by id. `activeWorkspaceIds` is null when the list hit the page
+ * cap, since a missing id would then not mean archived.
+ */
+export async function loadActiveWorkspaces(paseo: PaseoApi): Promise<{
+  activeWorkspaceIds: Set<string> | null;
+  workspaceLabels: Map<string, string[]>;
+}> {
+  const workspaceLabels = new Map<string, string[]>();
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const result = await paseo.workspaces.list({
       includeBackground: true,
       page: { limit: PAGE_LIMIT, ...(cursor ? { cursor } : {}) },
     });
-    for (const workspace of result.entries) ids.add(workspace.id);
+    for (const workspace of result.entries)
+      workspaceLabels.set(workspace.id, workspace.labels ?? []);
     cursor = result.pageInfo.hasMore ? (result.pageInfo.nextCursor ?? undefined) : undefined;
-    if (!cursor) return ids;
+    if (!cursor) return { activeWorkspaceIds: new Set(workspaceLabels.keys()), workspaceLabels };
   }
-  return null;
+  return { activeWorkspaceIds: null, workspaceLabels };
 }
 
 /**
@@ -85,6 +95,8 @@ export type MultiHostMonitor = {
   completeHosts: string[];
   /** Epoch ms when the current roster started loading; 0 before the first load. */
   observedAt: number;
+  /** Workspace label names in use on the listed hosts, one spelling per label, sorted. */
+  labelsInUse: string[];
   isPending: boolean;
   isFetching: boolean;
   /** True while the previous host set's roster stands in for a new one that is still loading. */
@@ -103,35 +115,54 @@ function clientFor(serverId: string): PaseoApi | null {
 async function loadHostAgents(host: HostScope): Promise<MonitorData> {
   const client = clientFor(host.serverId);
   if (!client) throw new Error(`host ${host.label} is not available`);
-  const [agents, activeWorkspaceIds] = await Promise.all([
+  const [agents, workspaces] = await Promise.all([
     loadAgents(client),
     // A failed workspace list must not hide the host's agents: fall back to no filtering.
-    loadActiveWorkspaceIds(client).catch(() => null),
+    loadActiveWorkspaces(client).catch(() => null),
   ]);
-  return { ...agents, activeWorkspaceIds };
+  return {
+    ...agents,
+    activeWorkspaceIds: workspaces?.activeWorkspaceIds ?? null,
+    workspaceLabels: workspaces?.workspaceLabels,
+  };
 }
 
 /**
- * Merge per-host agent lists, tagging each entry with the host it came from. Agents of archived
- * workspaces are dropped like archived agents, so their triage records are pruned too.
+ * Merge per-host agent lists, tagging each entry with the host it came from and its workspace's
+ * labels. Agents of archived workspaces are dropped like archived agents, so their triage records
+ * are pruned too.
  */
 export function mergeHostAgents(loaded: ReadonlyArray<{ host: HostScope; data: MonitorData }>): {
   entries: AgentEntry[];
   truncated: boolean;
   completeHosts: string[];
+  labelsInUse: string[];
 } {
   const entries: AgentEntry[] = [];
   const completeHosts: string[] = [];
+  const labels = new Map<string, string>();
   let truncated = false;
   for (const { host, data } of loaded) {
     for (const entry of data.entries) {
-      if (!inArchivedWorkspace(entry, data.activeWorkspaceIds))
-        entries.push(withHostScope(entry, host));
+      if (inArchivedWorkspace(entry, data.activeWorkspaceIds)) continue;
+      const workspaceId = entry.agent.workspaceId;
+      entries.push(
+        withHostScope(
+          entry,
+          host,
+          workspaceId ? data.workspaceLabels?.get(workspaceId) : undefined,
+        ),
+      );
+    }
+    for (const names of data.workspaceLabels?.values() ?? []) {
+      for (const name of names)
+        if (!labels.has(labelKey(name))) labels.set(labelKey(name), name.trim());
     }
     truncated = truncated || data.truncated;
     if (!data.truncated) completeHosts.push(host.serverId);
   }
-  return { entries, truncated, completeHosts };
+  const labelsInUse = [...labels.values()].sort((left, right) => left.localeCompare(right));
+  return { entries, truncated, completeHosts, labelsInUse };
 }
 
 /**
@@ -219,6 +250,7 @@ export function useAllHostsMonitor(): MultiHostMonitor {
     failedHosts: data?.failedHosts ?? [],
     completeHosts: data?.completeHosts ?? [],
     observedAt: data?.observedAt ?? 0,
+    labelsInUse: data?.labelsInUse ?? [],
     isPending: query.isPending,
     isFetching: query.isFetching,
     isPlaceholderData: query.isPlaceholderData,

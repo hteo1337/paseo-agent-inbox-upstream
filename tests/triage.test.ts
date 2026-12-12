@@ -387,6 +387,43 @@ describe("record lifecycle", () => {
     expect(planTriageWrite({ [key]: record }, [], observation, T0)).toBeNull();
   });
 
+  test("only a fresh complete roster can prune a missing agent", () => {
+    const saved = { [key]: settleRecord(waiting, T0) };
+    const stale = {
+      agents: new Map(),
+      completeHosts: new Set(["srv-alpha"]),
+      observedAt: T0 - HOUR,
+    };
+    expect(planTriageWrite(saved, [], stale, T0)).toBeNull();
+    expect(planTriageWrite(saved, [], { ...stale, observedAt: T0 + 1 }, T0 + 1)).toEqual({});
+  });
+
+  test("a stale permission request cannot undo another client's settle", () => {
+    const saved = { [key]: settleRecord(waiting, T0) };
+    const asked = agent({ pendingPermissions: [permission("p-old")] as never });
+    const stale = {
+      agents: new Map([[key, asked]]),
+      completeHosts: new Set(["srv-alpha"]),
+      observedAt: T0 - HOUR,
+    };
+    expect(planTriageWrite(saved, [], stale, T0)).toBeNull();
+  });
+
+  test("a stale client can settle another agent without losing a remote snooze", () => {
+    const snooze = snoozeRecord(waiting, T0, T0 + HOUR);
+    const settle = settleRecord(waiting, T0 + 1);
+    const stale = {
+      agents: new Map([[key, waiting]]),
+      completeHosts: new Set(["srv-alpha", "srv-beta"]),
+      observedAt: T0 - HOUR,
+    };
+    const op = { type: "set" as const, key, record: settle };
+    expect(planTriageWrite({ [remoteKey]: snooze }, [op], stale, T0 + 1)).toEqual({
+      [remoteKey]: snooze,
+      [key]: settle,
+    });
+  });
+
   test("an older prompt timestamp is not a new task", () => {
     const record = settleRecord(
       agent(finished("2026-11-03T09:30:00Z", { lastUserMessageAt: "2026-11-03T09:00:00Z" })),
